@@ -106,7 +106,7 @@ class SearchEngine:
         if not GOOGLE_API_KEY:
             raise ValueError("GOOGLE_API_KEY environment variable not set")
         genai.configure(api_key=GOOGLE_API_KEY)
-        self.gemini = genai.GenerativeModel('gemini-1.5-flash')
+        self.gemini = genai.GenerativeModel(os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"))
         
         print("SearchEngine initialization complete")
 
@@ -285,6 +285,7 @@ class SearchEngine:
                 return "Unable to process image"
                 
         except Exception as e:
+            print(f"Gemini image error: {e!r}")
             return "Error processing image"
 
     async def search(self, query: str, image_data: Optional[bytes] = None, top_k: int = 5, min_score: float = 0.15) -> List[Dict]:
@@ -329,8 +330,9 @@ class SearchEngine:
                     
                     for match in matches:
                         # Handle the new match structure
-                        score = match.get('_score', 0)
-                        match_id = match.get('_id', '')
+                        # pinecone>=8 Hit exposes .id/.score; older SDKs used _id/_score keys
+                        score = getattr(match, 'score', None) or match.get('_score') or 0
+                        match_id = getattr(match, 'id', None) or match.get('_id') or ''
                         
                         if score < 0.1:  # Filter low scores
                             continue
@@ -362,8 +364,8 @@ class SearchEngine:
                         important_terms = {term for term in query_terms if len(term) > 3}
                         title_terms = set(title.split())
                         content_terms = set(content.split())
-                        term_overlap = len(important_terms.intersection(title_terms)) / len(important_terms) * (0.4 if not is_forum else 0.5) + \
-                                     len(important_terms.intersection(content_terms)) / len(important_terms) * (0.8 if not is_forum else 0.9)
+                        term_overlap = len(important_terms.intersection(title_terms)) / max(len(important_terms), 1) * (0.4 if not is_forum else 0.5) + \
+                                     len(important_terms.intersection(content_terms)) / max(len(important_terms), 1) * (0.8 if not is_forum else 0.9)
                         
                         # Get context for forum posts
                         context = []
@@ -682,6 +684,7 @@ Sources:
             }
 
         except Exception as e:
+            print(f"Gemini answer error: {e!r}")
             return {
                 "answer": "I don't know the answer as I encountered an error while processing your request.",
                 "links": []
@@ -833,13 +836,6 @@ async def answer_question(
                     
                     # Decode base64 to bytes
                     image_data = base64.b64decode(image_path)
-                else:
-                    # Remove file:// prefix if present
-                    if image_path.startswith("file://"):
-                        image_path = image_path[7:]
-                    
-                    with open(image_path, 'rb') as f:
-                        image_data = f.read()
             except Exception as e:
                 image_data = None
         

@@ -3,11 +3,12 @@ playwright
 beautifulsoup4
 requests
 python-dotenv
-numpy 
-pinecone
+numpy
+pinecone==11.1.0
 fastapi
-google-generativeai
+google-generativeai==0.8.6
 uvicorn
 uvloop
 python-multipart
 Pillow
+streamlit

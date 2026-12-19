@@ -14,7 +14,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pinecone import Pinecone
 import pickle
-import google.generativeai as genai
+from google import genai
+from google.genai import types
 from dotenv import load_dotenv
 import re
 import shutil
@@ -105,8 +106,8 @@ class SearchEngine:
         GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
         if not GOOGLE_API_KEY:
             raise ValueError("GOOGLE_API_KEY environment variable not set")
-        genai.configure(api_key=GOOGLE_API_KEY)
-        self.gemini = genai.GenerativeModel(os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"))
+        self.gemini = genai.Client(api_key=GOOGLE_API_KEY)
+        self.model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
         
         print("SearchEngine initialization complete")
 
@@ -276,9 +277,9 @@ class SearchEngine:
             """
             
             # Generate description using Gemini
-            response = self.gemini.generate_content([prompt, image])
+            response = self.gemini.models.generate_content(model=self.model, contents=[prompt, image])
             
-            if response and hasattr(response, 'text'):
+            if response and response.text:
                 description = response.text.strip()
                 return description
             else:
@@ -583,17 +584,18 @@ Sources:
 [Include ALL relevant sources, both course materials and forum posts not just the highest scoring one]"""
 
             # Generate with very low temperature for consistency
-            response = self.gemini.generate_content(
-            prompt,
-            generation_config={
-                "temperature": 0.1,
-                "top_p": 0.1,
-                "top_k": 1,
-                    "max_output_tokens": 1000
-            }
+            response = self.gemini.models.generate_content(
+                model=self.model,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    temperature=0.1,
+                    top_p=0.1,
+                    top_k=1,
+                    max_output_tokens=1000,
+                ),
             )
 
-            if response and hasattr(response, 'text'):
+            if response and response.text:
                 answer_text = response.text.strip()
                 
                 # Extract answer and sources

@@ -1,176 +1,137 @@
 # TDS Virtual Teaching Assistant
 
-A virtual teaching assistant for the Tools in Data Science (TDS) course at IIT Madras, powered by Pinecone vector search and Google's Gemini AI.
+An AI teaching assistant for the **Tools in Data Science (TDS)** course at IIT Madras. It answers student questions, including questions about screenshots, by retrieving relevant course pages and forum discussions from a Pinecone vector index and generating a cited answer with Google Gemini.
+
+**Live API:** https://tds-project-1-ujvv.onrender.com (free Render instance: the first request after idle can take up to ~1 minute to wake up)
 
 ## Overview
 
-This project implements an AI-powered teaching assistant that can answer student questions by searching through course materials and forum discussions. It uses semantic search with Pinecone's vector database and Gemini AI for natural language understanding and response generation.
+The project has three parts:
+
+1. **Scrapers** collect the knowledge base: the TDS Jan 2025 course website (Playwright → Markdown in `tds_pages_md/`) and the TDS Knowledge Base forum category on Discourse (posts from 1 Jan – 14 Apr 2025).
+2. **Indexing** (`create_vectors.py`) chunks that content and upserts it into a Pinecone index with integrated inference (`llama-text-embed-v2`), across two namespaces: `markdown-content` and `forum-posts`. Lookup metadata is saved to `vector_store/*.pkl`.
+3. **Serving**: a FastAPI backend (`api.py`) runs hybrid retrieval and calls Gemini to write the answer; a Streamlit frontend (`app/streamlit_app.py`) gives it a UI.
 
 ## Features
 
-- **Semantic Search**: Uses Pinecone's `llama-text-embed-v2-index` for high-quality semantic search over course content
-- **Smart Content Processing**: Intelligent chunking preserves semantic meaning while handling large documents
-- **Multi-Source Knowledge**: Combines information from:
-  - Course website materials (with full context preservation)
-  - Forum discussions
-  - Student-TA interactions
-- **Smart Answer Generation**: Uses Gemini AI to generate contextual, accurate responses
-- **Source Attribution**: Provides links to original sources for verification
-- **Image Support**: Can process images in questions using Gemini's vision capabilities
-- **Adaptive Learning**: Automatically identifies important technical terms using TF-IDF analysis
-- **Robust Error Handling**: Rate limit management and retry logic for reliable operation
+- **Semantic search** over course materials and forum posts with Pinecone's `llama-text-embed-v2` embeddings
+- **Hybrid ranking** that blends vector similarity with TF-IDF keyword importance and term overlap
+- **Cited answers**: every response includes links back to the course page or forum post it drew on
+- **Image questions**: upload a screenshot (multipart or base64); Gemini describes it and the description joins the search query
+- **Forum thread context**: the posts immediately before and after a matched forum post are included so replies aren't read in isolation
+- **Authority-aware answers**: the prompt tells Gemini to prefer official course material, then instructor replies, then TA replies, over student posts when sources conflict
+- **Streamlit UI** with text and image tabs, clickable sources and an API health check
+- **Configurable model**: Gemini model chosen via the `GEMINI_MODEL` env var (default `gemini-3.5-flash-lite`)
 
 ## Search Architecture
 
-The system employs a sophisticated multi-type search strategy that combines vector similarity with dynamic keyword importance:
+For each question, both namespaces are queried (`top_k × 3` hits each) and every hit is re-scored:
 
-1. **Vector Similarity** (60% weight):
+1. **Vector similarity — 60%**
+   Pinecone similarity score from `llama-text-embed-v2`. Hits scoring below 0.1 are dropped immediately.
 
-   - Uses Pinecone's `llama-text-embed-v2` model for semantic similarity
-   - Searches across two namespaces: course materials and forum posts
-   - Initial filtering of results with scores < 0.1
+2. **Keyword importance — 25%**
+   IDF scores are computed at startup over all ~3,700 documents (course pages + forum posts), so the system learns which terms are rare and informative (e.g. `GA4`, `docker`) without a hand-written stop-word list. A term's importance is its normalised IDF, boosted for digits (×1.4) and `-`/`_` separators (×1.3). Query terms that appear in the hit's title count 0.6 × importance, in its content 0.4 ×. Word-importance lookups are memoised with `lru_cache`.
 
-2. **Dynamic Keyword Importance** (25% weight):
+3. **Term overlap — 15%**
+   Share of the query's significant terms (longer than 3 characters) found in the title and content, weighted slightly higher for forum posts (title 0.5 / content 0.9) than course pages (0.4 / 0.8).
 
-   - Uses TF-IDF (Term Frequency-Inverse Document Frequency) to identify important terms
-   - Automatically learns word importance from the document collection
-   - Boosts scores for:
-     - Technical terms (identified by IDF scores)
-     - Words containing uppercase (e.g., API, GA4)
-     - Words containing numbers or special characters
-   - Caches word importance calculations for efficiency
+**Final score** = `0.6 × similarity + 0.25 × keyword + 0.15 × overlap`. Results under **0.15** are discarded.
 
-3. **Term Overlap** (15% weight):
+**Post-processing**
 
-   - Measures intersection between query terms and content
-   - Equal weights for both course materials and forum posts
-
-4. **Smart Content Processing**:
-
-   - **Intelligent Chunking**: Course content is split into semantic chunks (up to 3000 characters each) while preserving paragraph and sentence boundaries
-   - **Smart Content Selection**: For longer documents, selects the most relevant sections based on keyword importance
-   - **Deduplication**: Multiple chunks from the same document are combined and scored together
-   - **Full Context**: Gemini receives complete document content for better understanding
-
-5. **Forum Context Enhancement**:
-   - Includes parent and child posts for forum results
-   - Maintains conversation context
-   - Considers author roles (instructor/TA/student)
-
-The system dynamically learns what terms are important based on their usage patterns in the course materials and forum posts and provides comprehensive answers that combine both course materials and forum discussions, rather than relying on predefined rules or stop words. This allows it to:
-
-- Automatically identify technical and course-specific terminology
-- Adapt to new terminology as it appears in the course
-- Reduce the impact of common, non-informative words
-- Cache frequent calculations for better performance
-- Preserve semantic meaning when processing long documents
-- Provide comprehensive answers that combine both course materials and forum discussions
-
-The final score is a weighted combination of these factors, with results below the minimum threshold (default: 0.15) being filtered out. Results are then sorted by final score and returned with their original sources.
-
-## Project Structure
-
-```
-├── api.py                 # Main FastAPI server implementation
-├── create_vectors.py      # Script to create and update vector embeddings
-├── scraper_website.py     # Scraper for course website content
-├── scraper_forum.py       # Scraper for forum discussions
-├── requirements.txt       # Python dependencies
-├── vector_store/         # Directory for vector store metadata
-├── tds_pages_md/        # Scraped markdown content
-├── app/                  # Streamlit frontend application
-│   ├── streamlit_app.py  # Main Streamlit UI
-│   └── utils/            # Utility functions
-└── .streamlit/           # Streamlit configuration (optional)
-    └── config.toml       # Production settings
-```
-
-## Key Components
-
-### 1. Data Collection (`scraper_*.py`)
-
-- `scraper_website.py`: Scrapes the TDS course website using Playwright
-- `scraper_forum.py`: Scrapes the course forum using the Discourse API
-- Saves content in structured formats (Markdown/JSON) for processing
-
-### 2. Vector Creation (`create_vectors.py`)
-
-- Processes scraped content
-- Creates embeddings using Pinecone's integrated inference
-- Handles metadata size limits and batch processing
-- Implements retry logic for failed uploads
-
-### 3. API Server (`api.py`)
-
-- FastAPI server with the following endpoints:
-  - `/api`: Main endpoint for question answering
-  - `/disk-usage`: System monitoring endpoint
-- Features:
-  - Concurrent request handling
-  - Image processing support
-  - Smart context aggregation
-  - Source prioritization based on author roles
+- **Chunking**: at index time, course pages are split into chunks of up to 3,000 characters on paragraph boundaries, falling back to sentence boundaries for long paragraphs.
+- **Deduplication**: chunks from the same page (or the same forum post) are merged, keeping the best score. The top 3 results go to Gemini.
+- **Context selection**: each source is cleaned of front-matter. Sources over 3,000 characters are trimmed to their highest-importance paragraphs (scored with the same IDF weights), so Gemini sees the most relevant parts of long pages.
+- **Forum context**: for forum hits, the previous and next posts in the thread are attached as extra context.
+- **Answer generation**: Gemini runs at temperature 0.1 with a structured prompt. Its `Answer:` / `Sources:` output is parsed into the response; if it cites no URLs, the top search results are used as links.
 
 ## Setup
 
-1. Clone the repository
-2. Install dependencies:
+**Requirements:** Python 3.10+, a [Pinecone](https://www.pinecone.io/) account, a [Google AI Studio](https://aistudio.google.com/apikey) API key.
+
+1. **Clone and install**
 
    ```bash
+   git clone https://github.com/ayushptl1810/TDS-PROJECT-1.git
+   cd TDS-PROJECT-1
    pip install -r requirements.txt
    ```
 
-3. Set up environment variables in `.env`:
+2. **Create `.env`** in the project root
 
    ```
-   PINECONE_API_KEY=your_key_here
-   GOOGLE_API_KEY=your_key_here
-   _t=your_discourse_token  # For forum access
+   PINECONE_API_KEY=your_pinecone_key
+   GOOGLE_API_KEY=your_gemini_key
+   GEMINI_MODEL=gemini-3.5-flash-lite      # optional
+   API_BASE_URL=http://localhost:8000      # used by the Streamlit frontend
+   _t=your_discourse_session_cookie        # only needed to re-scrape the forum
    ```
 
-4. Create the Pinecone index:
+3. **Run the API**
 
-   - Index name: `llama-text-embed-v2-index`
-   - Model: `llama-text-embed-v2`
-   - Metric: `cosine`
+   The scraped content (`tds_pages_md/`) and index metadata (`vector_store/`) are committed, so if your Pinecone key has access to an index already built by this project, you can start straight away:
 
-5. Run the scrapers:
-
-   ```bash
-   python scraper_website.py
-   python scraper_forum.py
-   ```
-
-6. Create vectors:
-
-   ```bash
-   python create_vectors.py
-   ```
-
-7. Start the API server:
    ```bash
    uvicorn api:app --host 0.0.0.0 --port 8000
    ```
 
-## API Usage
+4. **Run the frontend** (in a second terminal)
 
-Send questions to the `/api` endpoint:
+   ```bash
+   streamlit run app/streamlit_app.py
+   ```
+
+### Rebuilding the knowledge base (optional)
+
+1. In the Pinecone console, create an index named **`llama-text-embed-v2-index`** with **integrated inference** enabled, model **`llama-text-embed-v2`**, metric **cosine**. The script does not create it for you.
+2. Scrape the sources:
+
+   ```bash
+   playwright install chromium
+   python scraper_website.py   # course site → tds_pages_md/
+   python scraper_forum.py     # forum → tds_forum_posts.json (needs _t cookie)
+   ```
+
+3. Build the vectors:
+
+   ```bash
+   python create_vectors.py    # upserts to Pinecone, writes vector_store/*.pkl
+   ```
+
+## API
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/` | Health check; lists available endpoints |
+| `POST` | `/api` | Ask a question (text and/or image) |
+| `GET` | `/disk-usage` | Server disk usage in GB |
+
+### Text question (JSON)
 
 ```bash
-curl -X POST http://localhost:8000/api \
+curl -X POST https://tds-project-1-ujvv.onrender.com/api \
   -H "Content-Type: application/json" \
-  -d '{"question": "What is the deadline for GA4?"}'
+  -d '{"question": "How do I use Docker in this course?"}'
 ```
 
-For image questions, use multipart/form-data:
+### Image question (multipart)
 
 ```bash
-curl -X POST http://localhost:8000/api \
+curl -X POST https://tds-project-1-ujvv.onrender.com/api \
   -F "question=What's wrong with this code?" \
   -F "image=@screenshot.png"
 ```
 
-## Response Format
+### Image question (base64 JSON)
+
+```bash
+curl -X POST https://tds-project-1-ujvv.onrender.com/api \
+  -H "Content-Type: application/json" \
+  -d '{"question": "Which model should I use?", "image": "<base64 or data:image/... URL>"}'
+```
+
+### Response
 
 ```json
 {
@@ -178,70 +139,14 @@ curl -X POST http://localhost:8000/api \
   "links": [
     {
       "url": "https://discourse.onlinedegree.iitm.ac.in/t/...",
-      "text": "Source Title"
+      "text": "Quoted or summarised source text"
     }
   ]
 }
 ```
 
-## Deployment
-
-### Backend (FastAPI)
-
-The project is deployed on Render so it may take a few seconds to start up.
-
-**Environment Variables Required:**
-
-- `PINECONE_API_KEY`: Your Pinecone API key
-- `GOOGLE_API_KEY`: Your Google Gemini API key
-- `_t`: Discourse forum token for forum access
-
-**Deploy Command:**
-
-```bash
-uvicorn api:app --host 0.0.0.0 --port $PORT
-```
-
-### Frontend (Streamlit)
-
-The Streamlit frontend can be deployed separately and connects to your FastAPI backend.
-
-**Local Development:**
-
-```bash
-# Set the API endpoint
-export API_BASE_URL="https://your-api.onrender.com"
-
-# Run the Streamlit app
-streamlit run app/streamlit_app.py
-```
-
-**Deployment Options:**
-
-1. **Streamlit Cloud:**
-
-   - Connect your GitHub repository
-   - Set main file path: `app/streamlit_app.py`
-   - Add secret: `API_BASE_URL` = `https://your-api.onrender.com`
-
-2. **Render (Web Service):**
-
-   - Build command: `pip install streamlit requests`
-   - Start command: `streamlit run app/streamlit_app.py --server.port $PORT --server.address 0.0.0.0`
-   - Environment variable: `API_BASE_URL=https://your-api.onrender.com`
-
-3. **Other Platforms:**
-   - Ensure `API_BASE_URL` environment variable points to your FastAPI backend
-   - Use port from `$PORT` environment variable
-
-**Features:**
-
-- Text question interface
-- Image upload and analysis
-- Source attribution with clickable links
-- API health monitoring
-- Responsive design optimized for production
+At most 3 links are returned. A request with neither question nor image returns `400`.
 
 ## License
 
-See the [LICENSE](LICENSE) file for details.
+See [LICENSE](LICENSE).

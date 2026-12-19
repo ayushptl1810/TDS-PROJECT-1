@@ -6,7 +6,7 @@ python-dotenv
 numpy
 pinecone==11.1.0
 fastapi
-google-generativeai==0.8.6
+google-genai==3.12.0
 uvicorn
 uvloop
 python-multipart

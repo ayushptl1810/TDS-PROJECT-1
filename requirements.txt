@@ -11,4 +11,4 @@ uvicorn
 uvloop
 python-multipart
 Pillow
-streamlit
+streamlit==1.68.0

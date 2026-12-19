@@ -55,10 +55,10 @@ def main():
     tab_q, tab_img = st.tabs(["📝 Text Question", "🖼️ Image Analysis"])
     
     with tab_q:
-        render_text_question_tab(API_BASE_URL, 60, False)
+        render_text_question_tab(API_BASE_URL, 150, False)
     
     with tab_img:
-        render_image_analysis_tab(API_BASE_URL, 60, False)
+        render_image_analysis_tab(API_BASE_URL, 150, False)
 
 def render_text_question_tab(api_url, timeout_s, show_debug):
     """Render the text question tab"""
@@ -72,7 +72,7 @@ def render_text_question_tab(api_url, timeout_s, show_debug):
     
     col1, col2 = st.columns([1, 3])
     with col1:
-        ask_btn = st.button("🚀 Ask Question", type="primary", use_container_width=True)
+        ask_btn = st.button("🚀 Ask Question", type="primary", width="stretch")
     
     if ask_btn:
         if not question.strip():
@@ -101,12 +101,12 @@ def render_image_analysis_tab(api_url, timeout_s, show_debug):
     
     with col2:
         if image_file:
-            st.image(image_file, caption="Image Preview", use_container_width=True)
+            st.image(image_file, caption="Image Preview", width="stretch")
             st.info(f"📁 File: {image_file.name}")
     
     col1, col2 = st.columns([1, 3])
     with col1:
-        ask_img_btn = st.button("🔍 Analyze Image", type="primary", use_container_width=True)
+        ask_img_btn = st.button("🔍 Analyze Image", type="primary", width="stretch")
     
     if ask_img_btn:
         if not image_file and not image_question.strip():

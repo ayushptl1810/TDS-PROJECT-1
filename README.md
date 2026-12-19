@@ -2,7 +2,11 @@
 
 An AI teaching assistant for the **Tools in Data Science (TDS)** course at IIT Madras. It answers student questions, including questions about screenshots, by retrieving relevant course pages and forum discussions from a Pinecone vector index and generating a cited answer with Google Gemini.
 
-**Live API:** https://tds-project-1-ujvv.onrender.com (free Render instance: the first request after idle can take up to ~1 minute to wake up)
+**Live app:** https://virtual-teaching-assistant-iitm.streamlit.app/
+
+**Live API:** https://tds-project-1-ujvv.onrender.com
+
+> Both run on free tiers: the first question after a period of inactivity can take up to ~1.5 minutes while the backend wakes up.
 
 ## Overview
 

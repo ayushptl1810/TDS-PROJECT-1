@@ -18,8 +18,8 @@ import time
 
 BASE_URL = "https://tds.s-anand.net/#/2025-01/"
 BASE_ORIGIN = "https://tds.s-anand.net"
-OUTPUT_DIR = "tds_pages_md"
-METADATA_FILE = "metadata.json"
+OUTPUT_DIR = "data/tds_pages_md"
+METADATA_FILE = "data/metadata.json"
 
 visited = set()
 metadata = []

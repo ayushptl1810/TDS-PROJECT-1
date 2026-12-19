@@ -12,8 +12,8 @@ An AI teaching assistant for the **Tools in Data Science (TDS)** course at IIT M
 
 The project has three parts:
 
-1. **Scrapers** collect the knowledge base: the TDS Jan 2025 course website (Playwright → Markdown in `tds_pages_md/`) and the TDS Knowledge Base forum category on Discourse (posts from 1 Jan – 14 Apr 2025).
-2. **Indexing** (`create_vectors.py`) chunks that content and upserts it into a Pinecone index with integrated inference (`llama-text-embed-v2`), across two namespaces: `markdown-content` and `forum-posts`. Lookup metadata is saved to `vector_store/*.pkl`.
+1. **Scrapers** collect the knowledge base: the TDS Jan 2025 course website (Playwright → Markdown in `data/tds_pages_md/`) and the TDS Knowledge Base forum category on Discourse (posts from 1 Jan – 14 Apr 2025).
+2. **Indexing** (`scripts/create_vectors.py`) chunks that content and upserts it into a Pinecone index with integrated inference (`llama-text-embed-v2`), across two namespaces: `markdown-content` and `forum-posts`. Lookup metadata is saved to `data/vector_store/*.pkl`.
 3. **Serving**: a FastAPI backend (`api.py`) runs hybrid retrieval and calls Gemini to write the answer; a Streamlit frontend (`app/streamlit_app.py`) gives it a UI.
 
 ## Features
@@ -74,7 +74,7 @@ For each question, both namespaces are queried (`top_k × 3` hits each) and ever
 
 3. **Run the API**
 
-   The scraped content (`tds_pages_md/`) and index metadata (`vector_store/`) are committed, so if your Pinecone key has access to an index already built by this project, you can start straight away:
+   The scraped content (`data/tds_pages_md/`) and index metadata (`data/vector_store/`) are committed, so if your Pinecone key has access to an index already built by this project, you can start straight away:
 
    ```bash
    uvicorn api:app --host 0.0.0.0 --port 8000
@@ -88,19 +88,22 @@ For each question, both namespaces are queried (`top_k × 3` hits each) and ever
 
 ### Rebuilding the knowledge base (optional)
 
+Run these from the repository root (paths are relative to it).
+
+
 1. In the Pinecone console, create an index named **`llama-text-embed-v2-index`** with **integrated inference** enabled, model **`llama-text-embed-v2`**, metric **cosine**. The script does not create it for you.
 2. Scrape the sources:
 
    ```bash
    playwright install chromium
-   python scraper_website.py   # course site → tds_pages_md/
-   python scraper_forum.py     # forum → tds_forum_posts.json (needs _t cookie)
+   python scripts/scraper_website.py   # course site → data/tds_pages_md/
+   python scripts/scraper_forum.py     # forum → data/tds_forum_posts.json (needs _t cookie)
    ```
 
 3. Build the vectors:
 
    ```bash
-   python create_vectors.py    # upserts to Pinecone, writes vector_store/*.pkl
+   python scripts/create_vectors.py    # upserts to Pinecone, writes data/vector_store/*.pkl
    ```
 
 ## API

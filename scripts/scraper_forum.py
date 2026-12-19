@@ -313,7 +313,7 @@ def scrape_forum(output_dir: str) -> None:
 
 if __name__ == "__main__":
     # Configuration
-    OUTPUT_DIR = "."
+    OUTPUT_DIR = "data"
     
     # Start scraping
     print("Starting forum scraping...")

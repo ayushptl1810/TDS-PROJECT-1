@@ -252,7 +252,7 @@ def create_md_vectors(index):
     print("Loading markdown files...")
     
     # Get list of markdown files
-    md_dir = "tds_pages_md"
+    md_dir = "data/tds_pages_md"
     md_files = [f for f in os.listdir(md_dir) if f.endswith(".md")]
     
     # Prepare data for Pinecone upsert
@@ -384,8 +384,8 @@ Keywords: {', '.join(list(keywords)[:10])}"""
     
     # Save metadata locally for reference
     print("Saving markdown metadata...")
-    os.makedirs("vector_store", exist_ok=True)
-    with open("vector_store/md_metadata.pkl", "wb") as f:
+    os.makedirs("data/vector_store", exist_ok=True)
+    with open("data/vector_store/md_metadata.pkl", "wb") as f:
         pickle.dump(metadata_list, f)
     
     print(f"Successfully processed {len(records)} markdown files")
@@ -399,7 +399,7 @@ def create_json_vectors(index):
 
     # Load and validate JSON data
     try:
-        with open("tds_forum_posts.json", "r", encoding="utf-8") as f:
+        with open("data/tds_forum_posts.json", "r", encoding="utf-8") as f:
             data = json.load(f)
             
         # Validate JSON structure
@@ -555,9 +555,9 @@ Author: {post_metadata['author']} ({post_metadata['role']})"""
         print(f"\nUpload summary: {successful_uploads}/{len(records)} records uploaded successfully")
         
         # Save metadata locally for reference
-        os.makedirs("vector_store", exist_ok=True)
+        os.makedirs("data/vector_store", exist_ok=True)
         print("Saving forum posts metadata...")
-        with open("vector_store/json_metadata.pkl", "wb") as f:
+        with open("data/vector_store/json_metadata.pkl", "wb") as f:
             pickle.dump(metadata_list, f)
         
         print(f"\nVector store creation complete!")
@@ -584,7 +584,7 @@ def check_and_fix_markdown_vectors(index):
         print("No markdown-content namespace found")
     
     # Check how many markdown files we should have
-    md_dir = "tds_pages_md"
+    md_dir = "data/tds_pages_md"
     md_files = [f for f in os.listdir(md_dir) if f.endswith(".md")]
     expected_count = len(md_files)
     print(f"Expected markdown files: {expected_count}")
@@ -612,7 +612,7 @@ def check_and_fix_forum_vectors(index):
     
     # Check how many forum posts we should have
     try:
-        with open("tds_forum_posts.json", "r", encoding="utf-8") as f:
+        with open("data/tds_forum_posts.json", "r", encoding="utf-8") as f:
             data = json.load(f)
         expected_count = len(data["posts"])
         print(f"Expected forum posts: {expected_count}")
@@ -628,7 +628,7 @@ def check_and_fix_forum_vectors(index):
 
 if __name__ == "__main__":
     # Create vector store directory if it doesn't exist (for metadata storage)
-    os.makedirs("vector_store", exist_ok=True)
+    os.makedirs("data/vector_store", exist_ok=True)
     
     # Create or get the Pinecone index
     index = create_pinecone_index()

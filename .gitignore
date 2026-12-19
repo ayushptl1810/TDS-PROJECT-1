@@ -1,0 +1,25 @@
+# secrets
+.env
+
+# python / tooling caches
+__pycache__/
+venv/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+
+# editors / OS
+.DS_Store
+.vscode/
+.idea/
+.playwright-mcp/
+
+# large raw scrape output (regenerate with scripts/scraper_forum.py)
+data/tds_forum_posts.json
+data/tds_forum_scrape_summary.json
+
+# course evaluation files
+eval/

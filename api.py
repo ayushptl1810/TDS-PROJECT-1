@@ -77,9 +77,9 @@ class SearchEngine:
         
         # Load metadata for mapping indices to content
         print("Loading metadata...")
-        with open("vector_store/md_metadata.pkl", "rb") as f:
+        with open("data/vector_store/md_metadata.pkl", "rb") as f:
             self.md_metadata = pickle.load(f)
-        with open("vector_store/json_metadata.pkl", "rb") as f:
+        with open("data/vector_store/json_metadata.pkl", "rb") as f:
             self.json_metadata = pickle.load(f)
         
         # Load markdown content for course materials
@@ -88,7 +88,7 @@ class SearchEngine:
         for meta in self.md_metadata:
             try:
                 # Create file path from filename
-                file_path = os.path.join("tds_pages_md", meta["filename"])
+                file_path = os.path.join("data/tds_pages_md", meta["filename"])
                 with open(file_path, "r", encoding="utf-8") as f:
                     self.md_content[meta["filename"]] = f.read()
             except Exception as e:

@@ -4,6 +4,7 @@ beautifulsoup4
 requests
 python-dotenv
 numpy
+tqdm
 pinecone==11.1.0
 fastapi
 google-genai==3.12.0
